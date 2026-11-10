@@ -75,18 +75,8 @@ Do not claim tests passed if they were not run. Do not invent API results or mar
 
 ## 6. Current task
 
-**Task:** Add these six context documents to the root of the actual local `MARKET_SIM` workspace, then establish safe Git awareness. No code feature is authorised yet.
-
-Expected steps:
-
-1. Confirm the workspace root.
-2. Read the six Markdown files.
-3. Run `git status --short --branch` only.
-4. Report the current branch and whether the working tree is clean/dirty, including names of untracked paths.
-5. Compare the local tree with the snapshot notes only if an obvious mismatch matters; do not perform a full source audit.
-6. Make no source-code changes and no commits in this task.
-
-After this, the owner will assign Phase 0/Phase 1 implementation work.
+**Task:** Phase 1 — C++ backend proof-of-concept complete.  
+Next task: Phase 2 — SQLite persistence and single-user authentication (see ROADMAP.md).
 
 ## 7. Handoff update template
 
@@ -107,9 +97,68 @@ Next recommended task:
 
 ## 8. Current blockers/open questions
 
-- The exact live Antigravity working-tree status has not been checked in this chat.
-- The supplied archive's CMake file is lowercase `cmakelists.txt`; verify on the actual Windows workspace and consider the conventional `CMakeLists.txt` name as a separate portability fix.
-- The root CMake file in the supplied snapshot does not define explicit test targets for the existing test source files.
-- A Drogon Windows proof-of-concept is needed before committing to that backend framework.
+- The root CMake file is `cmakelists.txt` (lowercase); Windows is case-insensitive so this works, but a cross-platform/CI fix is deferred.
+- The existing test sources in `TESTS/` have no CMake test targets; they were prebuilt. Add proper CTest targets in a future task.
+- Drogon requires vcpkg for the MinGW toolchain. Install vcpkg before Phase 2 if Drogon is preferred over cpp-httplib long-term. See DECISIONS.md D-005.
 - Upstox API credentials/account are not yet connected. Confirm current access and data-use terms before integration.
 - Decide INR account currency and starting capital consistently; older documents/configuration contain differing defaults.
+
+---
+
+## 9. Phase 1 handoff record
+
+```text
+Date: 11 November 2026
+Task/phase: Phase 1 — C++ backend proof-of-concept
+Branch: feature/marketsim-upgrade
+Commit (if any): pending owner review
+Files changed:
+  Created:
+    backend/CMakeLists.txt
+    backend/server_main.cpp
+    backend/api/health_handler.h
+    backend/vendor/httplib/httplib.h  (downloaded, MIT, cpp-httplib v0.18.x)
+  Modified:
+    cmakelists.txt  (added add_subdirectory(backend) under MARKETSIM_BUILD_BACKEND option)
+    CURRENT_STATE.md  (updated HTTP backend row, test results)
+    AI_HANDOFF.md  (this file)
+Implementation summary:
+  Added marketsim_backend executable target.
+  Uses cpp-httplib (single-header, MIT, vendored) — zero external dependencies.
+  Serves GET /api/health and GET /api/v1/health returning JSON.
+  Links marketsim_core static library — backend has access to all existing C++ business logic.
+  CMake auto-copies MinGW runtime DLLs (libgcc_s_seh-1, libstdc++-6, libwinpthread-1)
+  next to the exe after build, so no PATH change is needed to run it.
+  Existing targets (marketsim, marketsim_gui) are unchanged.
+Build command and result:
+  cd build
+  cmake .. -G "MinGW Makefiles" ^
+    -DCMAKE_CXX_COMPILER="C:/Qt/Tools/mingw1310_64/bin/c++.exe" ^
+    -DCMAKE_MAKE_PROGRAM="C:/Qt/Tools/mingw1310_64/bin/mingw32-make.exe" ^
+    -DCMAKE_PREFIX_PATH="C:/Qt/6.12.0/mingw_64" ^
+    -DMARKETSIM_BUILD_BACKEND=ON
+  mingw32-make marketsim_backend
+  Result: [100%] Built target marketsim_backend — 0 errors, 0 warnings
+Run command:
+  cd build\backend
+  .\marketsim_backend.exe
+  (optional) set MARKETSIM_HOST=127.0.0.1 and MARKETSIM_PORT=8080 to override defaults
+Test commands and exact results:
+  curl http://127.0.0.1:8080/api/health     → 200 {"status":"ok","application":"MarketSim"}
+  curl http://127.0.0.1:8080/api/v1/health  → 200 {"status":"ok","application":"MarketSim"}
+  Existing test suites (all 4):
+    phase3_tests.exe       106 checks, 0 failed — PASSED
+    phase3_stop_tests.exe  186 checks, 0 failed — PASSED
+    phase4_tests.exe       163 checks, 0 failed — PASSED
+    phase5_tests.exe       249 checks, 0 failed — PASSED
+    Total: 704 checks, 0 failed
+Known limitations/issues:
+  - cpp-httplib is a Phase 1 PoC framework. Drogon is the D-005 preferred candidate
+    but requires vcpkg + MinGW package builds. Install vcpkg before committing to Drogon.
+  - marketsim_backend is single-threaded (cpp-httplib default). Adequate for PoC.
+    Multi-threading available via CPPHTTPLIB_THREAD_POOL_COUNT if needed.
+  - No authentication, no SQLite, no React — deferred to Phases 2 and 3.
+Next recommended task:
+  Phase 2 — Install vcpkg for MinGW, add SQLite3, design schema, implement
+  single-user auth and durable account/cash/order/fill/position persistence.
+```

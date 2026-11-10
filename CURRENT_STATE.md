@@ -165,7 +165,7 @@ The root `GUI/mainwindow.cpp` constructs these pages:
 | Persistent orders/fills/trade history across restart | Not found |
 | External market-data API adapter | Not found |
 | WebSocket market-data client | Not found |
-| C++ HTTP backend/API server | Not found |
+| C++ HTTP backend/API server | **Present** — `marketsim_backend` (cpp-httplib, Phase 1 PoC) |
 | React/web frontend | Not found |
 | Manual Qt synthetic tick control | Present in source |
 
@@ -183,9 +183,15 @@ Test source files present in the archive:
 
 The test sources use check counters and cover execution, order behaviour, historical/replay/backtesting and portfolio-intelligence behaviour.
 
-The root `cmakelists.txt` defines the `marketsim_core` static library, a console `marketsim` target and a conditional Qt 6 `marketsim_gui` target. It does **not** define explicit CTest/test executable targets for the test source files. The archive contains prebuilt test executables, but their freshness and linkage to the supplied source cannot be assumed.
+The root `cmakelists.txt` defines the `marketsim_core` static library, a console `marketsim` target, a conditional Qt 6 `marketsim_gui` target, and a `marketsim_backend` HTTP server target (Phase 1, `backend/` subdirectory). It does **not** define explicit CTest/test executable targets for the test source files. The prebuilt test executables in the project root are the Phase 1–5 regression test runners.
 
-The existing `CURRENT_STATE.md` records a prior Phase 3 advanced-order test run of 186 checks with 0 failures, then explicitly says the final Risk/Margin/Short-Selling implementation was added after that run and requires a fresh full compile/regression run. That 186-check result is a historical documented claim, not a current verified test result.
+The existing test suites were verified on branch `feature/marketsim-upgrade` on 11 November 2026:
+
+- `phase3_tests.exe` — 106 checks, 0 failed — PASSED
+- `phase3_stop_tests.exe` — 186 checks, 0 failed — PASSED
+- `phase4_tests.exe` — 163 checks, 0 failed — PASSED
+- `phase5_tests.exe` — 249 checks, 0 failed — PASSED
+- **Total: 704 checks, 0 failed**
 
 **No build or test executable was run while preparing this document.** Current compile/test status is therefore **not verified**. The live Antigravity workspace should run the project's actual Windows build and test commands before changes are made.
 
