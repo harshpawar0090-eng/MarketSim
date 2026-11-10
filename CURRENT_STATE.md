@@ -1,609 +1,222 @@
 # MarketSim — Current State
 
-## Project Overview
+**Prepared:** 10 November 2026  
+**Evidence basis:** Inspection of the supplied `MARKET_SIM(2).zip` archive, its C++ source, CMake file, test source files and archived Git metadata.  
+**Important:** This is the state of the supplied archive snapshot. It may differ from the latest local `MARKET_SIM` workspace currently open in Antigravity. Antigravity must check the local workspace before acting.
 
-MarketSim is a **C++17 educational simulated equity-market, broker, and paper-trading platform**.
+## 1. Executive summary
 
-Long-term goals:
-- Dynamic simulated equity market
-- Order book and matching engine
-- Broker layer
-- Advanced order types
-- Risk management
-- Margin and short selling
-- Historical replay
-- Backtesting
-- Portfolio intelligence
-- Qt GUI
+The supplied snapshot is not merely the original console assignment. It contains a C++17 core, a Qt 6 Widgets desktop GUI, a broker/execution architecture, an order book and matching engine, risk/margin/short-position support, historical replay, backtesting and portfolio intelligence.
 
-The project is developed incrementally. Existing architecture must be preserved unless there is a strong reason to change it.
+However, the application still starts from in-memory objects, uses a synthetic market generator by default, and exposes a manual market-tick control in the Qt GUI. No application login, SQLite/PostgreSQL database, persistent account/transaction storage, external market-data adapter or C++ HTTP backend was found in the supplied source tree.
 
----
+## 2. Evidence labels used in this document
 
-# 5-Phase Roadmap
+- **Present in source:** The relevant source files/classes exist in the archive and support the stated responsibility.
+- **Documented claim:** A project note describes it, but the current runtime behaviour has not been independently executed in this preparation.
+- **Not found in snapshot:** No corresponding implementation was found in the supplied source tree. Verify the live workspace before treating this as definitive.
+- **Not verified:** Tests/build/runtime were not executed in this environment.
 
-| Phase | Scope | Status |
-|---|---|---|
-| Phase 1 | Core Market Architecture | ✅ Complete |
-| Phase 2 | Dynamic Market + Price Engine | ✅ Complete |
-| Phase 3 | Trading + Broker + Risk/Margin/Short Selling | ✅ Implemented |
-| Phase 4 | Historical Market + Replay + Backtesting | ⏳ Next |
-| Phase 5 | Portfolio Intelligence + Qt GUI | ⏳ Future |
+## 3. Repository and Git snapshot
 
----
+The supplied archive includes Git metadata. Its recorded branch/status at inspection was:
 
-# Phase 1 — Core Market Architecture
+- Branch: `main`.
+- `main` was shown tracking `origin/main`.
+- Recorded HEAD: `27e3665` — `Complete MarketSim Qt platform integration`.
+- Recorded commit date: 4 October 2026, 22:29:54 +0530.
+- The archived working tree contained **74 modified tracked files** and **one untracked top-level entry, `ProjectContext/`**.
 
-**Status: COMPLETE**
+This is a potentially important dirty working tree. It is an observation about the uploaded ZIP, not a claim about the current local Antigravity workspace. Do not run `git reset --hard`, `git clean`, force-checkout, or blanket staging/committing commands. First inspect the actual local `git status`, preserve a backup and inspect changes before creating a baseline commit or branch.
 
-Implemented:
-- `MarketClock`
-- Instruments
-- Quotes
-- Static instrument/reference data
-- Dynamic market data separation
-- Market APIs for instruments and quotes
-
----
-
-# Phase 2 — Dynamic Market + Price Engine
-
-**Status: COMPLETE**
-
-Implemented:
-- `PriceEngine`
-- Dynamic price movement
-- Market ticks
-- `MarketClock` advancement
-- OHLC history
-- Volume
-- Turnover
-- `MarketIndex`
-- `MarketStatistics`
-- Gainers/losers and market statistics
-- 40+ fictional equities
-- Sector classification
-- MarketSim 50 basket
-- Console inspection of market state
-
-The current price engine is a simulated market generator, not a real-market data feed.
-
----
-
-# Phase 3 — Trading + Broker + Risk/Margin/Short Selling
-
-**Status: IMPLEMENTED**
-
-Phase 3 established the core trading infrastructure.
-
-## Order System
-
-Implemented:
-- Market orders
-- Limit orders
-- Stop orders
-- Stop-Loss orders
-- Take-Profit orders
-- Stop-Limit orders
-- Order IDs
-- Order status
-- Order lifecycle
-- Pending trigger orders
-- Order cancellation
-- Partial fills
-
-Order lifecycle supports:
+## 4. Source layout observed in the archive
 
 ```text
-NEW
-WAITING_FOR_TRIGGER
-TRIGGERED / ACTIVE
-PARTIALLY_FILLED
-FILLED
-CANCELLED
-```
-
-Orders, fills/trades, and positions are separate concepts.
-
-## Order Book
-
-Implemented:
-- Per-symbol order books
-- Bid/ask sides
-- Price-time priority
-- FIFO within price levels
-- Best bid/ask
-- Market depth
-- Order cancellation
-- Multiple price levels
-- Resting limit orders
-
-## Matching Engine
-
-Implemented:
-- Price-time matching
-- Resting-order-price execution
-- Market-order execution
-- Limit-order crossing
-- Partial fills
-- Multi-level execution
-- Self-trade prevention
-- Market-maker liquidity
-- Liquidity refresh/requoting
-- Fill generation
-- Trade/fill history
-
-The MatchingEngine does not own portfolio accounting.
-
-## Broker
-
-Implemented:
-- Broker facade
-- Order placement/cancellation
-- Open/pending order access
-- Market depth access
-- Account-risk access
-- Buying-power access
-- Risk configuration
-- Market-update processing
-
-The Broker does not contain matching logic.
-
-## Execution Service
-
-Architecture:
-
-```text
-UI
- ↓
-Broker
- ↓
-RiskManager
- ↓
-ExecutionService
- ↓
-MatchingEngine
- ↓
-OrderBook
- ↓
-Fills
- ↓
-Portfolio / Positions
-```
-
-Implemented:
-- Order validation
-- Reservations
-- Fill settlement
-- Market statistics updates
-- Stop-order trigger processing
-- Liquidity refresh
-- Margin enforcement
-- Forced liquidation
-
----
-
-# Risk Management
-
-Implemented `RiskManager`.
-
-Configurable controls:
-- Buying power
-- Maximum order quantity
-- Maximum position quantity
-- Maximum gross exposure
-- Short-selling enabled/disabled
-- Initial margin rate
-- Maintenance margin rate
-- Liquidation buffer
-- Automatic liquidation
-
-Risk validation occurs before an order reaches the MatchingEngine.
-
-Rejected orders should not mutate:
-- Cash
-- Positions
-- Reservations
-- Portfolio
-- Order book
-
----
-
-# Portfolio / Position System
-
-Portfolio supports:
-- Long positions
-- Short positions
-- Signed position views
-- Average entry price
-- Cash
-- Holdings
-- Short quantities
-- Realized P&L
-- Unrealized P&L
-- Transaction history
-
-Position convention:
-
-```text
-Positive quantity → Long
-Negative quantity → Short
-```
-
-Long and short accounting are handled separately internally.
-
----
-
-# Short Selling
-
-Implemented:
-- Opening short positions
-- Increasing short positions
-- Partial short covering
-- Full short covering
-- Short P&L
-- Prevention of over-covering
-- Short-selling enable/disable
-
-Short positions are not treated as owned long shares for sell validation.
-
----
-
-# Margin
-
-Implemented a simplified educational margin model.
-
-Configurable:
-- Initial margin
-- Maintenance margin
-- Liquidation buffer
-- Leverage
-
-Risk calculations include:
-- Equity
-- Long market value
-- Short market value
-- Gross exposure
-- Leverage
-- Initial margin required
-- Maintenance margin required
-- Available margin
-- Buying power
-- Margin status
-
-**Important:** this is a simulator model and does not attempt to exactly reproduce NSE margin rules.
-
----
-
-# Margin Calls
-
-Implemented:
-- Continuous margin monitoring
-- Maintenance-margin breach detection
-- Margin-call state
-- Automatic liquidation when enabled
-
----
-
-# Forced Liquidation
-
-Implemented:
-- Long-position liquidation
-- Short-position covering
-- Position liquidation through the existing execution path
-- Open-order cancellation before liquidation
-- Bounded liquidation attempts
-- Protection against infinite liquidation loops
-
-Forced liquidation does not bypass the normal trading architecture.
-
----
-
-# Advanced Order Behavior
-
-Stop-based orders remain outside the order book until triggered.
-
-After triggering:
-
-```text
-Stop
-    → executable market order
-
-Stop-Loss
-    → executable market order
-
-Take-Profit
-    → executable market order
-
-Stop-Limit
-    → executable limit order
-```
-
-Triggered orders still pass through:
-
-```text
-RiskManager
-→ ExecutionService
-→ MatchingEngine
-→ OrderBook
-```
-
----
-
-# Phase 3 Testing
-
-Previously verified advanced-order test result:
-
-```text
-186 checks, 0 failed
-ALL TESTS PASSED
-```
-
-The final Risk/Margin/Short-Selling implementation was added after that test run.
-
-Therefore:
-
-**A fresh full compile and regression test of the current final Phase 3 state is still required before Phase 3 is considered fully validated.**
-
-Do not claim Phase 3 is fully tested unless the current project passes its complete regression suite.
-
----
-
-# Current Project Structure
-
-```text
-MarketSim/
-│
-├── Market/
-│   ├── Market.h
-│   ├── Market.cpp
-│   ├── PriceEngine.h
-│   ├── PriceEngine.cpp
-│   ├── MarketIndex.h
-│   ├── MarketIndex.cpp
-│   ├── MarketStatistics.h
-│   └── MarketStatistics.cpp
-│
-├── Execution/
-│   ├── Order.h
-│   ├── Order.cpp
-│   ├── OrderBook.h
-│   ├── OrderBook.cpp
-│   ├── MatchingEngine.h
-│   ├── MatchingEngine.cpp
-│   ├── ExecutionService.h
-│   └── ExecutionService.cpp
-│
-├── Broker/
-│   ├── Broker.h
-│   └── Broker.cpp
-│
-├── Risk/
-│   ├── RiskManager.h
-│   └── RiskManager.cpp
-│
-├── Portfolio/
-│   ├── Portfolio.h
-│   └── Portfolio.cpp
-│
-├── Trading/
-│   ├── Trading.h
-│   └── Trading.cpp
-│
-├── Simulation/
-│   ├── Simulation.h
-│   └── Simulation.cpp
-│
-├── UI/
-│   ├── Menu.h
-│   └── Menu.cpp
-│
-├── tests/
-│   ├── Phase3Tests.cpp
-│   └── Phase3StopTests.cpp
-│
+MARKET_SIM/
+├── market/                 # Market, instruments, quotes, clock, price engine, index/statistics
+├── trading/                # Basic Order / BuyOrder / SellOrder abstractions
+├── portfolio/              # Cash, holdings/positions, transactions and P&L
+├── execution/              # Orders, OrderBook, MatchingEngine, ExecutionService, fills
+├── broker/                 # Broker facade
+├── risk/                   # RiskManager, margin and risk checks
+├── analytics/              # PortfolioIntelligence and analytics structures
+├── historical/             # OHLCV data, CSV load/save, MarketReplay
+├── backtest/               # Strategy interface and BacktestEngine
+├── simulation/             # BullScenario, BearScenario, CustomScenario
+├── app/                    # Market and index seeding
+├── UI/                     # Console menu
+├── GUI/                    # Qt 6 Widgets pages and AppContext
+├── TESTS/                  # Phase 3, Phase 4 and Phase 5 test sources
+├── ProjectContext/         # Duplicate/older-looking source tree; untracked in archive Git status
 ├── main.cpp
-└── CURRENT_STATE.md
+├── cmakelists.txt
+├── README.md
+├── CURRENT_STATE.md
+├── PROJECT_CONTEXT.md
+└── PHASE_HISTORY.md
 ```
 
----
+The root build file in the archive is named `cmakelists.txt` with lowercase initial letter. CMake's conventional filename is `CMakeLists.txt`. Windows is generally case-insensitive, but a case-sensitive environment/CI may not find the lowercase name. Treat this as a small build-portability issue to verify and correct as a separate change.
 
-# Architecture Rules
+The build directory and compiled executables are included in the archive. They are generated artifacts, not reliable proof that the present source tree builds. The `.gitignore` already ignores `build/`, but it does not yet include all planned web, database and secret-file patterns.
 
-1. UI contains presentation/input logic only.
-2. Broker is the application-facing trading facade.
-3. RiskManager handles risk validation and risk state.
-4. ExecutionService coordinates execution and settlement.
-5. MatchingEngine performs order matching.
-6. OrderBook stores resting orders.
-7. Portfolio owns account and position accounting.
-8. Market owns market state.
-9. Do not bypass the execution architecture.
-10. Do not create a second fake trading system for backtesting.
-11. Keep C++17.
-12. Avoid unnecessary abstractions.
-13. Preserve existing functionality.
-14. Build incrementally rather than rewriting the project.
+## 5. Existing implementation found in source
 
-Trading should continue through:
+### 5.1 Market
 
-```text
-Broker
-→ RiskManager
-→ ExecutionService
-→ MatchingEngine
-→ OrderBook
-→ Fills
-→ Portfolio
-```
+Present in source:
 
----
+- `Market`, `MarketClock`, `Instrument`, `Quote`, `Stock` and `PriceHistory`.
+- `PriceEngine` and `Market::tick()` for generated market movement.
+- OHLC history, volume and turnover structures.
+- `MarketIndex` and `MarketStatistics`.
+- Seeded fictional instruments and a MarketSim 50 basket through `app/marketseed.*`.
 
-# Phase 4 — Historical Market + Replay + Backtesting
+The current market generator is synthetic. No Upstox, Angel One, NSE or BSE adapter was found.
 
-**Status: NEXT**
+### 5.2 Trading and execution
 
-Phase 4 turns MarketSim into a platform that can replay historical market data and evaluate trading strategies.
+The current-state notes and source tree describe/support:
 
-## Historical Market Data
+- Market, limit, stop, stop-loss, take-profit and stop-limit order types.
+- Order IDs, lifecycle/status, cancellation and pending triggers.
+- Per-symbol order books, bid/ask sides, multiple price levels, price-time priority and FIFO within price levels.
+- Best bid/ask and market-depth views.
+- Matching, resting-order-price execution, multi-level execution and partial fills.
+- Self-trade prevention and a market-maker liquidity/refresh model.
+- Fill/trade history.
+- `ExecutionService` for validation, reservations, trigger processing, fill settlement, margin enforcement and forced liquidation.
+- `Broker` as a facade over the execution path.
 
-Implement:
-- Historical OHLCV data
-- Timestamps
-- Historical time-series representation
-- Historical data loading/saving
-- Separation between historical data and generated/live-style market data
-- Structure that can later accept real datasets
+The matching engine does not own portfolio accounting. Preserve this separation.
 
-Initially, data can remain simulated/local. No live API is required.
+### 5.3 Risk, margin and short positions
 
-## Market Replay
+The supplied `CURRENT_STATE.md` and source identify:
 
-Implement:
-- Replay clock
-- Historical market replay
-- Step-by-step replay
-- Controlled progression through historical data
-- Market state updates from replayed data
-- Existing trading system observing replayed prices normally
+- Buying-power and order/position quantity controls.
+- Maximum gross exposure.
+- Configurable short-selling enablement.
+- Initial and maintenance margin settings, liquidation buffer and leverage.
+- Margin-state evaluation and automatic liquidation support.
+- Long and short positions, partial covering and realised/unrealised P&L.
 
-Replay should integrate with the existing Market architecture.
+The margin model is explicitly educational/simplified. It must not be described as an exact reproduction of NSE/SEBI margin rules.
 
-## Backtesting Engine
+### 5.4 Portfolio and analytics
 
-Implement:
-- Strategy interface
-- Backtesting engine
-- Strategy execution over historical data
-- Strategy-generated orders
-- Broker-integrated order execution
-- Trade recording
-- Equity curve
-- Portfolio history
+The portfolio source represents cash, holdings/positions, average entry price, long/short quantity, realised P&L, unrealised P&L and transaction records in application memory.
 
-Intended flow:
+`PortfolioIntelligence` provides structures/calculations for portfolio overview, positions, sector allocation, exposure, concentration, risk warnings, drawdown, performance and snapshots. Some analytics are therefore already present and should be extended, not duplicated.
 
-```text
-Historical Data
-      ↓
-Replay Clock
-      ↓
-Market
-      ↓
-Strategy
-      ↓
-Broker
-      ↓
-RiskManager
-      ↓
-ExecutionService
-      ↓
-MatchingEngine
-      ↓
-OrderBook
-      ↓
-Fills
-      ↓
-Portfolio
-      ↓
-Backtest Results
-```
+### 5.5 Historical data and backtesting
 
-## Backtest Analytics
+Present in source:
 
-At minimum:
-- Total return
-- Benchmark return
-- Number of trades
-- Win rate
-- Equity curve
-- Maximum drawdown
-- Transaction costs
-- Slippage where applicable
+- `HistoricalBar`, `HistoricalSeries` and `HistoricalDataSet`.
+- CSV load/save for historical series.
+- Synthetic historical-series generation.
+- `MarketReplay`.
+- Strategy interface and sample strategies including Buy-and-Hold and Moving-Average-Crossover.
+- `BacktestEngine` using market, broker, risk, execution, matching and portfolio components.
+- Backtest metrics including equity curve, trades, benchmark return, transaction costs and drawdown-related fields.
+- `BacktestConfig` has starting cash, flat `commissionPerOrder`, `slippageBps`, optional benchmark symbol and risk configuration.
 
-## Look-Ahead Bias Protection
+The historical dataset currently documents a simplifying equal-step-count alignment rule across symbols. It is not a general exchange-calendar alignment engine.
 
-A strategy must only access information available at the current replay point. It must not inspect future candles/data when making the current trading decision.
+### 5.6 What-If simulation
 
-## Phase 4 Testing
+The source contains:
 
-Add focused tests for:
-- Historical data representation
-- Historical data loading/saving
-- Replay progression
-- Replay clock
-- Strategy execution
-- Order generation
-- Trade recording
-- Portfolio/P&L behavior
-- Equity curve
-- Drawdown
-- Look-ahead-bias prevention
-- Existing Phase 3 regression behavior
+- `BullScenario`: uniform percentage increase for all market stocks.
+- `BearScenario`: uniform percentage decrease for all market stocks.
+- `CustomScenario`: symbol-specific percentage changes.
+- `SimulationEngine::run`: read-only use of the real portfolio/market to calculate baseline and hypothetical values for holdings.
 
-## Phase 4 Constraints
+The implementation protects the real market and portfolio from mutation by accepting const references. It is a useful starting point, but it is not yet a full cloned-portfolio trade simulator. The inspected calculation does not model a hypothetical cash ledger, full hypothetical order execution, a complete Indian transaction-cost schedule, or a full pre/post portfolio-risk comparison.
 
-Do NOT introduce:
-- Qt
-- Live market APIs
-- Network market feeds
-- Options
-- Futures
-- Derivatives
-- Unrelated financial concepts
-- A second execution engine
-- A second portfolio/accounting system
+### 5.7 Qt GUI
 
-Keep Phase 4 focused on:
+The root `GUI/mainwindow.cpp` constructs these pages:
 
-**Historical Data → Replay → Strategy → Existing Trading Architecture → Backtest Results**
+- Dashboard.
+- Market.
+- Stock Detail.
+- Trading.
+- Portfolio.
+- Risk.
+- Charts.
+- Historical Replay.
+- Backtesting.
 
----
+`AppContext` constructs a seeded market, market index, a new portfolio using `AppConfig::startingCash`, execution service, broker and portfolio intelligence. It records an initial snapshot.
 
-# Phase 5 — Portfolio Intelligence + Qt GUI
+`AppContext::advanceTick()` calls the synthetic `market_.tick()`, updates the index, calls `broker_.onMarketUpdate()`, records a snapshot and emits UI state changes. `MainWindow` has an `Advance Market Tick` button. This confirms the current Qt GUI uses manual synthetic progression; live-feed mode must be designed as a separate update path.
 
-**Status: FUTURE**
+## 6. Persistence and external connectivity
 
-Planned:
-- Advanced portfolio analytics
-- Portfolio dashboard
-- Risk dashboard
-- Watchlist
-- Stock explorer
-- Stock detail screen
-- Historical charts
-- Order placement interface
-- Order book UI
-- Trade history
-- Portfolio history
-- Qt 6 GUI
-- Final platform integration
+| Capability | State in supplied snapshot |
+|---|---|
+| Historical-series CSV import/export | Present in source |
+| User login/authentication | Not found |
+| SQLite/PostgreSQL application database | Not found |
+| Persistent user account | Not found |
+| Persistent cash/positions across restart | Not found |
+| Persistent orders/fills/trade history across restart | Not found |
+| External market-data API adapter | Not found |
+| WebSocket market-data client | Not found |
+| C++ HTTP backend/API server | Not found |
+| React/web frontend | Not found |
+| Manual Qt synthetic tick control | Present in source |
 
-Qt should not be introduced during Phase 4.
+The application currently creates a new `Portfolio` in `AppContext` construction. The source snapshot does not show application account restoration from durable storage.
 
----
+## 7. Tests and build configuration
 
-# Current Development Status
+Test source files present in the archive:
 
-```text
-Phase 1 — Core Market Architecture
-    ✅ Complete
+- `TESTS/Phase3tests.cpp`
+- `TESTS/phase3stoptests.cpp`
+- `TESTS/phase4tests.cpp`
+- `TESTS/phase5portfoliotests.cpp`
+- `TESTS/phase3integrationtests.cpp` (empty in the supplied snapshot)
 
-Phase 2 — Dynamic Market + Price Engine
-    ✅ Complete
+The test sources use check counters and cover execution, order behaviour, historical/replay/backtesting and portfolio-intelligence behaviour.
 
-Phase 3 — Trading + Broker + Risk/Margin/Short
-    ✅ Implemented
-    ⚠️ Final regression validation still required
+The root `cmakelists.txt` defines the `marketsim_core` static library, a console `marketsim` target and a conditional Qt 6 `marketsim_gui` target. It does **not** define explicit CTest/test executable targets for the test source files. The archive contains prebuilt test executables, but their freshness and linkage to the supplied source cannot be assumed.
 
-Phase 4 — Historical Market + Replay + Backtesting
-    ⏳ NEXT
+The existing `CURRENT_STATE.md` records a prior Phase 3 advanced-order test run of 186 checks with 0 failures, then explicitly says the final Risk/Margin/Short-Selling implementation was added after that run and requires a fresh full compile/regression run. That 186-check result is a historical documented claim, not a current verified test result.
 
-Phase 5 — Portfolio Intelligence + Qt GUI
-    ⏳ Future
-```
+**No build or test executable was run while preparing this document.** Current compile/test status is therefore **not verified**. The live Antigravity workspace should run the project's actual Windows build and test commands before changes are made.
 
-The **actual project files on disk are always the source of truth**.
+## 8. Documentation conflicts
 
-Before modifying existing architecture, inspect the current files and preserve their existing APIs and behavior wherever practical.
-    
+The supplied docs are inconsistent with the source tree:
+
+- `README.md` describes an older console-only project with a small fictional-stock MVP.
+- `PROJECT_CONTEXT.md` says Phase 3 is current and instructs Claude to build complete files, but the source tree includes more advanced historical, backtest, analytics and Qt GUI modules.
+- `PHASE_HISTORY.md` describes an earlier phase progression and is not a complete description of the current source tree.
+- `CURRENT_STATE.md` describes Phase 4/5 as future even though the archive contains historical replay, backtesting, portfolio intelligence and a Qt GUI.
+
+This newly prepared file should replace the stale root `CURRENT_STATE.md` only after it is copied into the actual local project and checked against that working tree.
+
+## 9. Immediate missing capabilities for the agreed direction
+
+1. Single-user login and secure local session.
+2. SQLite repositories and durable account/portfolio/trade state.
+3. A C++ HTTP/WebSocket backend layer.
+4. A React + TypeScript web frontend.
+5. A provider adapter for authorised market data.
+6. Automatic quote-driven updates in live mode.
+7. Clear separation of live quotes, synthetic/replay data and simulated fills.
+8. Persistent transaction ledger and restart recovery tests.
+9. Indian transaction-cost breakdown for simulated trades (the backtest currently has flat commission/slippage inputs, not the complete cost schedule).
+10. A What-If scenario UI and more complete hypothetical trade/cash/risk impact calculations.
+
+## 10. Rules for updating this document
+
+- Record only code that exists and has been tested or clearly label it as unverified.
+- Update the test section with exact commands, counts and outcomes.
+- Record the date and branch/commit used for each state update.
+- Do not copy historical test counts forward as if they were rerun.
+- Keep planned items in `ROADMAP.md`, not in the implemented-feature list.
