@@ -11,6 +11,7 @@
 // of the backend layer (ApiHandlers, the core library link) stays the same.
 
 #include "api/health_handler.h"
+#include "db/database.h"
 
 // cpp-httplib — single-header HTTP library (vendor/httplib/httplib.h).
 // _WIN32_WINNT is set to 0x0A00 (Windows 10) via CMake compile definitions
@@ -33,6 +34,23 @@ int main(int /*argc*/, char* /*argv*/[])
 
     const std::string host = env_host ? env_host : "127.0.0.1";
     const int         port = env_port ? std::atoi(env_port) : 8080;
+
+    // -----------------------------------------------------------------------
+    // Database initialization (Phase 2A)
+    // -----------------------------------------------------------------------
+    marketsim::db::Database db;
+    try {
+        db.open();
+        std::cout << "[MarketSim backend] Database connected: "
+                  << db.getResolvedPath().string() << "\n"
+                  << "[MarketSim backend] SQLite version: "
+                  << db.getSQLiteVersion()
+                  << " (schema version " << db.getUserVersion() << ")\n";
+    } catch (const std::exception& e) {
+        std::cerr << "[MarketSim backend] Database initialization error: "
+                  << e.what() << "\n";
+        return 1;
+    }
 
     // -----------------------------------------------------------------------
     // HTTP server

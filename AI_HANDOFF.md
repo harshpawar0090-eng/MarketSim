@@ -75,8 +75,8 @@ Do not claim tests passed if they were not run. Do not invent API results or mar
 
 ## 6. Current task
 
-**Task:** Phase 1 — C++ backend proof-of-concept complete.  
-Next task: Phase 2 — SQLite persistence and single-user authentication (see ROADMAP.md).
+**Task:** Phase 2A — SQLite Database Foundation complete.  
+Next task: Phase 2B — Single-user authentication and schema migration for users/accounts (see ROADMAP.md).
 
 ## 7. Handoff update template
 
@@ -105,7 +105,83 @@ Next recommended task:
 
 ---
 
-## 9. Phase 1 handoff record
+## 10. Phase 2A handoff record
+
+```text
+Date: 11 November 2026
+Task/phase: Phase 2A — SQLite Database Foundation
+Branch: feature/marketsim-upgrade
+Commit (if any): pending owner review (do not commit changes per prompt)
+Files changed:
+  Created:
+    backend/vendor/sqlite/sqlite3.c         (official amalgamation v3.54.1)
+    backend/vendor/sqlite/sqlite3.h         (official amalgamation header v3.54.1)
+    backend/vendor/sqlite/sqlite3ext.h      (extension header)
+    backend/vendor/sqlite/README.md         (provenance, URL, version, SHA3-256)
+    backend/db/db_config.h                  (DatabaseConfig & resolveDatabasePath)
+    backend/db/db_config.cpp                (stable path resolution logic)
+    backend/db/database.h                   (Database connection & lifecycle)
+    backend/db/database.cpp                 (SQLite execution, pragmas, WAL, schema version)
+    backend/db/transaction.h                (RAII Transaction guard)
+    backend/db/transaction.cpp              (commit and auto-rollback on destruction)
+    TESTS/db_smoke_tests.cpp                (comprehensive 8-part smoke test suite)
+  Modified:
+    .gitignore                              (ignored data/, *.db, *.db-wal, *.db-shm, *.db-journal)
+    cmakelists.txt                          (enabled C language: LANGUAGES CXX C)
+    backend/CMakeLists.txt                  (added sqlite3, marketsim_db, db_smoke_tests targets)
+    backend/server_main.cpp                 (integrated Database connection into backend startup)
+    CURRENT_STATE.md                        (updated database capability & test results)
+    AI_HANDOFF.md                           (this file)
+Implementation summary:
+  - Vendored official SQLite 3.54.1 amalgamation from sqlite.org.
+  - Enabled C language in root CMakeLists without changing C++17 settings.
+  - Created sqlite3 static library target with thread-safety and extension flags.
+  - Created marketsim_db static library target providing:
+      - Connection management and RAII lifecycle
+      - Automatic parent directory creation
+      - Automatic foreign-key constraint enforcement (PRAGMA foreign_keys = ON)
+      - Write-Ahead Logging (WAL) and synchronous = NORMAL for disk databases
+      - Sensible busy timeout (default 5000ms)
+      - Schema version management via PRAGMA user_version
+      - Safe RAII Transaction class with automatic rollback on uncommitted destruction
+      - Stable database path resolution independent of working directory (default: data/marketsim.db)
+  - Integrated marketsim_db into marketsim_backend; logs connection, SQLite version, schema version on startup.
+  - Preserved existing HTTP health endpoints: GET /api/health and /api/v1/health return {"status":"ok","application":"MarketSim"}.
+  - Ensured database files (*.db, *.db-wal, *.db-shm, data/) are excluded from Git.
+Build command and result:
+  cd build
+  cmake .. -G "MinGW Makefiles" ^
+    -DCMAKE_CXX_COMPILER="C:/Qt/Tools/mingw1310_64/bin/c++.exe" ^
+    -DCMAKE_C_COMPILER="C:/Qt/Tools/mingw1310_64/bin/gcc.exe" ^
+    -DCMAKE_MAKE_PROGRAM="C:/Qt/Tools/mingw1310_64/bin/mingw32-make.exe" ^
+    -DCMAKE_PREFIX_PATH="C:/Qt/6.12.0/mingw_64" ^
+    -DMARKETSIM_BUILD_BACKEND=ON
+  mingw32-make marketsim_backend db_smoke_tests marketsim marketsim_gui
+  Result: 100% built for all targets with 0 errors.
+Test commands and exact results:
+  build\backend\db_smoke_tests.exe:
+    [Test 1] Stable path resolution: PASS
+    [Test 2] In-memory database & SQLite version check (3.54.1): PASS
+    [Test 3] File database, auto directory creation & schema version (user_version = 1): PASS
+    [Test 4] Foreign key enforcement (violations rejected, valid inserted): PASS
+    [Test 5] Transactions (commit, RAII auto-rollback, explicit rollback): PASS
+    [Test 6] Reopening database & persistence verification: PASS
+    Result: 34 checks, 0 failed — ALL DATABASE SMOKE TESTS PASSED
+  Existing test suites:
+    phase3_tests.exe:       106 checks, 0 failed — PASSED
+    phase3_stop_tests.exe:  186 checks, 0 failed — PASSED
+    phase4_tests.exe:       163 checks, 0 failed — PASSED
+    phase5_tests.exe:       249 checks, 0 failed — PASSED
+    Total: 738 checks, 0 failed across all suites.
+  HTTP Health endpoint check:
+    GET http://127.0.0.1:8080/api/health    → HTTP 200 {"status":"ok","application":"MarketSim"}
+    GET http://127.0.0.1:8080/api/v1/health → HTTP 200 {"status":"ok","application":"MarketSim"}
+Known limitations/issues:
+  - Phase 2A establishes database connection and plumbing only. Business tables (users, orders, etc.)
+    are intentionally deferred to Phase 2B+ per strict boundaries.
+Next recommended task:
+  Phase 2B — Single-user authentication schema, password hashing, and user persistence.
+```
 
 ```text
 Date: 11 November 2026

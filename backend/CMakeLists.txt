@@ -1,57 +1,105 @@
 # backend/CMakeLists.txt
 #
-# MarketSim backend server — Phase 1 proof-of-concept.
+# MarketSim backend server & persistence layer (Phase 1 + Phase 2A).
 #
-# Framework: cpp-httplib (vendor/httplib/httplib.h)
-#   - Single-header MIT library, no external dependencies.
-#   - Windows / MinGW compatible.
-#   - Upgrade path: replace with Drogon once vcpkg is set up for the
-#     project's MinGW toolchain (see DECISIONS.md D-005).
-#
-# Requires: marketsim_core (defined in the parent CMakeLists.txt)
-# Output:   marketsim_backend  executable
+# Targets:
+#   sqlite3             - Official SQLite 3.54.1 amalgamation static library (C)
+#   marketsim_db        - MarketSim persistence & connection manager (C++17)
+#   marketsim_backend   - HTTP application server (cpp-httplib + core + db)
+#   db_smoke_tests      - Database verification & regression suite
 # -------------------------------------------------------------------------
 
 cmake_minimum_required(VERSION 3.16)
 
 # -------------------------------------------------------------------------
-# Source files
+# 1. SQLite 3 static library (vendored official amalgamation)
+# -------------------------------------------------------------------------
+set(SQLITE_SOURCES
+    vendor/sqlite/sqlite3.c
+    vendor/sqlite/sqlite3.h
+)
+
+add_library(sqlite3 STATIC ${SQLITE_SOURCES})
+
+target_include_directories(sqlite3 PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/vendor/sqlite
+)
+
+target_compile_definitions(sqlite3 PRIVATE
+    SQLITE_THREADSAFE=1
+    SQLITE_ENABLE_COLUMN_METADATA
+    SQLITE_ENABLE_FTS5
+    SQLITE_ENABLE_RTREE
+)
+
+# SQLite is third-party C; suppress compiler warnings for clean build logs
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(sqlite3 PRIVATE -w)
+endif()
+
+# -------------------------------------------------------------------------
+# 2. MarketSim Database module (marketsim_db)
+# -------------------------------------------------------------------------
+set(DB_SOURCES
+    db/database.cpp
+    db/database.h
+    db/db_config.cpp
+    db/db_config.h
+    db/transaction.cpp
+    db/transaction.h
+)
+
+add_library(marketsim_db STATIC ${DB_SOURCES})
+
+target_include_directories(marketsim_db PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+
+target_link_libraries(marketsim_db PUBLIC sqlite3)
+target_compile_options(marketsim_db PRIVATE ${MARKETSIM_WARNINGS})
+
+set_target_properties(marketsim_db PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)
+
+if(WIN32)
+    target_compile_definitions(marketsim_db PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+    )
+endif()
+
+# -------------------------------------------------------------------------
+# 3. HTTP Server executable (marketsim_backend)
 # -------------------------------------------------------------------------
 set(BACKEND_SOURCES
     server_main.cpp
-    api/health_handler.h      # header-only handler; listed for IDE indexing
+    api/health_handler.h
 )
 
 add_executable(marketsim_backend ${BACKEND_SOURCES})
 
-# -------------------------------------------------------------------------
-# Include paths
-#   - Parent source root → all existing core headers (market/, broker/, etc.)
-#   - ${CMAKE_CURRENT_SOURCE_DIR} → backend/ local headers (api/, vendor/)
-# -------------------------------------------------------------------------
-target_include_directories(marketsim_backend
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_SOURCE_DIR}/..   # project root → marketsim_core headers
+target_include_directories(marketsim_backend PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
 
-# -------------------------------------------------------------------------
-# Link the existing core library.
-# This validates that the backend can reach all existing C++ business logic.
-# -------------------------------------------------------------------------
-target_link_libraries(marketsim_backend PRIVATE marketsim_core)
+target_link_libraries(marketsim_backend PRIVATE
+    marketsim_core
+    marketsim_db
+)
 
-# -------------------------------------------------------------------------
-# Windows socket support required by cpp-httplib.
-# mingw32 provides ws2_32 as a standard system library.
-# -------------------------------------------------------------------------
 if(WIN32)
     target_link_libraries(marketsim_backend PRIVATE ws2_32)
+    target_compile_definitions(marketsim_backend PRIVATE
+        _WIN32_WINNT=0x0A00
+        WINVER=0x0A00
+    )
 endif()
 
-# -------------------------------------------------------------------------
-# Compiler flags — match the existing project style
-# -------------------------------------------------------------------------
 target_compile_options(marketsim_backend PRIVATE ${MARKETSIM_WARNINGS})
 set_target_properties(marketsim_backend PROPERTIES
     CXX_STANDARD 17
@@ -60,23 +108,37 @@ set_target_properties(marketsim_backend PROPERTIES
 )
 
 # -------------------------------------------------------------------------
-# Windows version target.
-# cpp-httplib requires Windows 10+ (_WIN32_WINNT >= 0x0A00).
-# This is safe: the backend only targets developer machines running Win 10+.
+# 4. Database Smoke Tests executable (db_smoke_tests)
 # -------------------------------------------------------------------------
+add_executable(db_smoke_tests
+    ${CMAKE_CURRENT_SOURCE_DIR}/../TESTS/db_smoke_tests.cpp
+)
+
+target_include_directories(db_smoke_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+
+target_link_libraries(db_smoke_tests PRIVATE marketsim_db)
+target_compile_options(db_smoke_tests PRIVATE ${MARKETSIM_WARNINGS})
+set_target_properties(db_smoke_tests PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)
+
 if(WIN32)
-    target_compile_definitions(marketsim_backend PRIVATE
+    target_compile_definitions(db_smoke_tests PRIVATE
         _WIN32_WINNT=0x0A00
         WINVER=0x0A00
     )
 endif()
 
-message(STATUS "MarketSim backend target configured: marketsim_backend")
-message(STATUS "  Health endpoint: GET /api/v1/health")
+message(STATUS "MarketSim backend configured: marketsim_backend, marketsim_db, sqlite3")
+message(STATUS "MarketSim tests configured: db_smoke_tests")
 
 # -------------------------------------------------------------------------
-# Copy MinGW runtime DLLs next to the backend exe on Windows/MinGW builds
-# so the executable can run without the MinGW bin directory on PATH.
+# 5. Copy MinGW runtime DLLs next to executables on Windows/MinGW builds
 # -------------------------------------------------------------------------
 if(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     set(MINGW_RUNTIME_DLLS
@@ -84,16 +146,18 @@ if(WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU")
         libstdc++-6.dll
         libwinpthread-1.dll
     )
-    foreach(dll IN LISTS MINGW_RUNTIME_DLLS)
-        get_filename_component(compiler_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
-        set(dll_src "${compiler_bin_dir}/${dll}")
-        if(EXISTS "${dll_src}")
-            add_custom_command(TARGET marketsim_backend POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "${dll_src}"
-                    "$<TARGET_FILE_DIR:marketsim_backend>/${dll}"
-                COMMENT "Copying ${dll} to backend output directory"
-            )
-        endif()
+    get_filename_component(compiler_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    foreach(target_name marketsim_backend db_smoke_tests)
+        foreach(dll IN LISTS MINGW_RUNTIME_DLLS)
+            set(dll_src "${compiler_bin_dir}/${dll}")
+            if(EXISTS "${dll_src}")
+                add_custom_command(TARGET ${target_name} POST_BUILD
+                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                        "${dll_src}"
+                        "$<TARGET_FILE_DIR:${target_name}>/${dll}"
+                    COMMENT "Copying ${dll} to $<TARGET_FILE_DIR:${target_name}>"
+                )
+            endif()
+        endforeach()
     endforeach()
 endif()
