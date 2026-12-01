@@ -101,7 +101,9 @@ namespace execution
     public:
         ExecutionService(market::Market &mkt, portfolio::Portfolio &portfolioRef,
                          LiquidityConfig config = LiquidityConfig(),
-                         risk::RiskConfig riskConfig = risk::RiskConfig());
+                         risk::RiskConfig riskConfig = risk::RiskConfig(),
+                         OrderId startOrderId = 1,
+                         unsigned long long startFillId = 1);
 
         // Throw OrderRejectedError on invalid input / risk rejection.
         OrderReceipt placeMarketOrder(OrderSide side, const std::string &symbol, int quantity);
@@ -117,6 +119,14 @@ namespace execution
         // immediately at the current price, or the risk check fails.
         OrderReceipt placeStopOrder(OrderType type, OrderSide side, const std::string &symbol,
                                     int quantity, double stopPrice, double limitPrice = 0.0);
+
+        // Restores an open limit order from persistent storage preserving its original ID.
+        OrderReceipt restoreLimitOrder(OrderId id, OrderSide side, const std::string &symbol,
+                                       int remainingQuantity, double limitPrice);
+
+        // Restores a pending stop-type order from persistent storage preserving its original ID.
+        void restoreStopOrder(OrderId id, OrderType type, OrderSide side, const std::string &symbol,
+                              int quantity, double stopPrice, double limitPrice = 0.0);
 
         // Cancels one of the USER's open orders (resting or waiting for a
         // trigger). False if not found / not the user's / already finished.
@@ -167,6 +177,12 @@ namespace execution
         MarketUpdateResult onMarketUpdate();
 
         const MatchingEngine &engine() const { return engine_; }
+        MatchingEngine &engine() { return engine_; }
+
+        void setNextOrderId(OrderId id) { engine_.setNextOrderId(id); }
+        void setNextFillId(unsigned long long id) { engine_.setNextFillId(id); }
+        OrderId getNextOrderId() const { return engine_.getNextOrderId(); }
+        unsigned long long getNextFillId() const { return engine_.getNextFillId(); }
 
     private:
         OrderReceipt placeOrder(OrderSide side, OrderType type, const std::string &symbol,

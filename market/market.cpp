@@ -88,6 +88,18 @@ namespace market
         return lowest;
     }
 
+    void PriceHistory::replaceBackBar(const OhlcBar &bar)
+    {
+        if (bars_.empty())
+        {
+            recordBar(bar);
+        }
+        else
+        {
+            bars_.back() = bar;
+        }
+    }
+
     // -------------------------------- Stock -----------------------------------
 
     Stock::Stock(std::string symbol, std::string name, Sector sector, double price)
@@ -230,13 +242,19 @@ namespace market
     double Market::highestPrice(const std::string &symbol) const
     {
         getInstrument(symbol);
-        return history_.at(symbol).highestPrice();
+        double h = history_.at(symbol).highestPrice();
+        auto it = liveDayHigh_.find(symbol);
+        if (it != liveDayHigh_.end() && it->second > h) h = it->second;
+        return h;
     }
 
     double Market::lowestPrice(const std::string &symbol) const
     {
         getInstrument(symbol);
-        return history_.at(symbol).lowestPrice();
+        double l = history_.at(symbol).lowestPrice();
+        auto it = liveDayLow_.find(symbol);
+        if (it != liveDayLow_.end() && it->second > 0.0 && (l == 0.0 || it->second < l)) l = it->second;
+        return l;
     }
 
     void Market::tick()
@@ -352,6 +370,128 @@ namespace market
 
         OhlcBar bar{open, high, low, close, volume, timestamp};
         history_[symbol].recordBar(bar);
+    }
+
+    void Market::applyLiveQuote(const std::string &symbol, double ltp, double prevClose,
+                                double open, double high, double low, double bid, double ask,
+                                long long volume, double turnover, std::time_t timestamp)
+    {
+        (void)open;
+        (void)high;
+        (void)low;
+        if (ltp < 0.0)
+        {
+            throw std::invalid_argument("Live price cannot be negative: " + symbol);
+        }
+        auto it = quotes_.find(symbol);
+        if (it == quotes_.end())
+        {
+            throw std::out_of_range("Stock symbol not found in market: " + symbol);
+        }
+
+        // Duplicate tick guard inside Market
+        auto tsIt = lastLiveTimestamp_.find(symbol);
+        auto ltpIt = lastLiveLtp_.find(symbol);
+        auto volIt = lastLiveCumVolume_.find(symbol);
+        if (tsIt != lastLiveTimestamp_.end() && tsIt->second == timestamp &&
+            ltpIt != lastLiveLtp_.end() && ltpIt->second == ltp &&
+            volIt != lastLiveCumVolume_.end() && volIt->second == volume)
+        {
+            return;
+        }
+
+        const double previousPrice = (prevClose > 0.0) ? prevClose : it->second.price();
+        const double bidPrice = (bid > 0.0) ? bid : ltp;
+        const double askPrice = (ask > 0.0) ? ask : ltp;
+        const long long vol = (volume >= 0) ? volume : it->second.volume();
+        const double to = (turnover >= 0.0) ? turnover : it->second.turnover();
+
+        Quote updated(ltp, previousPrice, bidPrice, askPrice, vol, to, timestamp);
+        it->second = updated;
+
+        if (high > 0.0)
+        {
+            liveDayHigh_[symbol] = std::max(liveDayHigh_[symbol], high);
+        }
+        if (low > 0.0)
+        {
+            auto dlIt = liveDayLow_.find(symbol);
+            liveDayLow_[symbol] = (dlIt == liveDayLow_.end() || dlIt->second <= 0.0)
+                                      ? low
+                                      : std::min(dlIt->second, low);
+        }
+
+        // Compute incremental volume for the interval from cumulative exchange volume
+        long long deltaVol = 0;
+        if (volume > 0)
+        {
+            if (volIt != lastLiveCumVolume_.end() && volIt->second > 0)
+            {
+                deltaVol = (volume >= volIt->second) ? (volume - volIt->second) : volume;
+            }
+            lastLiveCumVolume_[symbol] = volume;
+        }
+        else if (volIt == lastLiveCumVolume_.end())
+        {
+            lastLiveCumVolume_[symbol] = 0;
+        }
+
+        lastLiveTimestamp_[symbol] = timestamp;
+        lastLiveLtp_[symbol] = ltp;
+
+        // Interval-based OHLCV candle aggregation (60-second buckets)
+        if (ltp > 0.0 && timestamp > 0)
+        {
+            const std::time_t bucketTs = timestamp - (timestamp % kLiveCandleIntervalSec);
+            auto actIt = activeLiveCandle_.find(symbol);
+            if (actIt == activeLiveCandle_.end())
+            {
+                OhlcBar bar{ltp, ltp, ltp, ltp, deltaVol, bucketTs};
+                activeLiveCandle_[symbol] = bar;
+                // Replace synthetic initial 0-price bar if present
+                if (history_[symbol].bars().size() == 1 && history_[symbol].bars().front().close == 0.0)
+                {
+                    history_[symbol].replaceBackBar(bar);
+                }
+                else
+                {
+                    history_[symbol].recordBar(bar);
+                }
+            }
+            else if (bucketTs == actIt->second.timestamp)
+            {
+                actIt->second.high = std::max(actIt->second.high, ltp);
+                actIt->second.low = std::min(actIt->second.low, ltp);
+                actIt->second.close = ltp;
+                actIt->second.volume += deltaVol;
+                history_[symbol].replaceBackBar(actIt->second);
+            }
+            else if (bucketTs > actIt->second.timestamp)
+            {
+                // Rollover: save completed candle and start a fresh interval bucket
+                completedLiveCandle_[symbol] = actIt->second;
+                OhlcBar nextBar{ltp, ltp, ltp, ltp, deltaVol, bucketTs};
+                actIt->second = nextBar;
+                history_[symbol].recordBar(nextBar);
+            }
+        }
+    }
+
+    bool Market::getActiveLiveCandle(const std::string &symbol, OhlcBar &outBar) const
+    {
+        auto it = activeLiveCandle_.find(symbol);
+        if (it == activeLiveCandle_.end()) return false;
+        outBar = it->second;
+        return true;
+    }
+
+    bool Market::popCompletedLiveCandle(const std::string &symbol, OhlcBar &outBar)
+    {
+        auto it = completedLiveCandle_.find(symbol);
+        if (it == completedLiveCandle_.end()) return false;
+        outBar = it->second;
+        completedLiveCandle_.erase(it);
+        return true;
     }
 
 } // namespace market

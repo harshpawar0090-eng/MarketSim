@@ -23,3 +23,46 @@ Makefile
 # OS files
 .DS_Store
 Thumbs.db
+
+# Backend vendored header is intentionally committed (single header, MIT).
+# Backend build artifacts are excluded by build/ above.
+
+# Future: web frontend dependencies and build output
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+*.tsbuildinfo
+
+# SQLite database files and local secrets
+data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+.env
+.env.local
+secrets.json
+# Local backups and patch archives
+.stage5-backup-*/
+*.zip
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Generated TypeScript configuration output
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts

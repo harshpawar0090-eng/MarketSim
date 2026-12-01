@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(MarketSim LANGUAGES CXX)
+project(MarketSim LANGUAGES CXX C)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -69,4 +69,14 @@ if(MARKETSIM_BUILD_GUI)
         message(WARNING "Qt 6 (Widgets) not found - skipping marketsim_gui. "
                         "Set CMAKE_PREFIX_PATH to your Qt 6 install to build the GUI.")
     endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# Backend HTTP server (Phase 1 proof-of-concept)
+# Uses cpp-httplib (single header, vendored at backend/vendor/httplib/).
+# Upgrade path to Drogon: see DECISIONS.md D-005 and backend/CMakeLists.txt.
+# ---------------------------------------------------------------------------
+option(MARKETSIM_BUILD_BACKEND "Build the HTTP backend server (marketsim_backend)" ON)
+if(MARKETSIM_BUILD_BACKEND)
+    add_subdirectory(backend)
 endif()
