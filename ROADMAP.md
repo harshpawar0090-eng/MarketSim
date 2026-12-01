@@ -64,49 +64,60 @@
 
 **Gate:** If Drogon causes disproportionate Windows setup difficulty, stop and evaluate a simpler C++ HTTP option before building more services.
 
-## Phase 2 — SQLite persistence and single-user authentication (P0)
+## Phase 2 — SQLite persistence and single-user authentication (P0) — ✅ COMPLETE (Phase 2A + Phase 2B)
 
 ### Tasks
 
-1. Add SQLite dependency and database initialisation/migrations.
-2. Implement one local user setup and login/logout.
-3. Hash passwords; never store plaintext.
-4. Define account and starting-cash configuration.
-5. Persist orders and fills.
-6. Persist cash-ledger events.
-7. Persist/rebuild current positions.
-8. Persist portfolio snapshots and settings.
-9. Persist watchlists if they are used by the first UI.
-10. Define atomic transaction boundaries and recovery/reconciliation behaviour.
-11. Implement startup restoration.
-12. Add backup/export mechanism.
+1. Add SQLite dependency and database initialisation/migrations. (✅ Complete — Phase 2A & 2B)
+2. Implement one local user setup and login/logout. (✅ Complete — Phase 2B)
+3. Hash passwords; never store plaintext. (✅ Complete — PBKDF2-SHA256 via BCrypt)
+4. Define account and starting-cash configuration. (✅ Complete — INR, integer paise)
+5. Persist orders and fills. (✅ Complete — full lifecycle, fills, idempotency)
+6. Persist cash-ledger events. (✅ Complete — append-only cash_ledger)
+7. Persist/rebuild current positions. (✅ Complete — chronological fill replay)
+8. Persist portfolio snapshots and settings. (✅ Complete)
+9. Define atomic transaction boundaries and recovery/reconciliation behaviour. (✅ Complete — RAII Transaction)
+10. Implement startup restoration. (✅ Complete — verified in test suite & live HTTP)
+11. Build verification suites and REST API endpoints. (✅ Complete — 851 tests passing)
 
 ### Exit criteria
 
-- Buy and sell activity survives full application/backend restart.
-- Cash, positions, orders and fills reconcile.
-- Re-running a settlement does not duplicate financial entries.
-- Failed persistence does not silently leave memory and database in inconsistent states.
-- Login works for the one configured user.
+- Buy and sell activity survives full application/backend restart. (✅ Verified)
+- Cash, positions, orders and fills reconcile. (✅ Verified)
+- Re-running a settlement does not duplicate financial entries. (✅ Verified)
+- Failed persistence does not silently leave memory and database in inconsistent states. (✅ Verified)
+- Login works for the one configured user. (✅ Verified)
 
-## Phase 3 — Web frontend foundation and first vertical slice (P0/P1)
+## Backend Hardening Milestone — ✅ COMPLETE (12 November 2026)
+
+Completed 6 critical production and data integrity fixes:
+
+1. **Persistent Unique Order & Fill IDs** (✅ Complete — SQLite `id_sequences`, engine offset sync, zero ID collision across restarts, UNIQUE DB constraints).
+2. **Order Restoration** (✅ Complete — Accepted and partially filled orders restored into live engine order book).
+3. **Atomic Financial Persistence** (✅ Complete — `persistExecution` single-transaction order + fill + ledger + position commit).
+4. **Password Hashing Upgrade** (✅ Complete — 600,000 PBKDF2-HMAC-SHA256 iterations, self-describing format, login re-hash migration).
+5. **Session Token Hashing** (✅ Complete — SHA-256 token hashing before persistence in `sessions.token_hash`, raw token never persisted).
+6. **SQLite synchronous=FULL** (✅ Complete — Durability hardened with FULL sync, latency benchmarked).
+
+**Verification**: All 8 test suites passing (`phase3`, `phase3_stop`, `phase4`, `phase5`, `db_smoke`, `phase2b`, `http_api`, `hardening`) — **947/947 checks passed (100%)**.
+
+## Phase 3 — Web frontend foundation and vertical slice (P0/P1)
 
 ### Target stack
 
-React + TypeScript + Vite, Tailwind CSS, a small accessible component system, and a financial charting library. The browser must communicate with the C++ backend rather than reimplementing financial rules.
+React 18 + TypeScript + Vite, Tailwind CSS, Radix UI primitives, Apache ECharts, TradingView Lightweight Charts. The browser communicates with the C++ backend rather than reimplementing financial rules.
 
-### Tasks
-
-1. Scaffold frontend in a clearly separated directory.
-2. Add routing and shared app layout.
-3. Implement login screen.
-4. Implement session restore/logout.
-5. Implement Dashboard using real API responses.
-6. Implement Portfolio overview and positions.
-7. Implement Orders and Trade History.
-8. Implement a basic Trading ticket and confirmation flow.
-9. Add loading, empty, error and disconnected states.
-10. Add desktop-responsive layout and polished design system.
+### Current Status: Stages 1–3 Integrated with C++ Backend (✅ COMPLETE)
+- ✅ Standalone Vite + React + TypeScript frontend scaffolded in `frontend/` (decoupled from CMake).
+- ✅ Premium light-theme application shell (`AppShell`, `Sidebar`, `Topbar` with "Simulated Data" quote mode indicator).
+- ✅ Real single-user authentication and first-time setup (`LoginPage`, `SetupPage`, `AuthContext`).
+- ✅ Complete `DashboardPage` with all 8 widgets.
+- ✅ Stage 2 & 3 Pages: `MarketsPage`, `StockDetailPage`, `TradePage`, `PortfolioPage`, `OrdersPage`, `WatchlistsPage`.
+- ✅ Connected typed service layer (`src/services/api.ts`) to C++ backend (`/api/v1/auth/*`, `/api/v1/market/*`, `/api/v1/portfolio/*`, `/api/v1/orders`, `/api/v1/trades`).
+- ✅ Verified backend acceptance gaps: stop order restoration, limit order restoration, cancellation, reservations, failure injection rollback (`acceptance_gap_tests`).
+- ✅ REST API documentation published in `REST_API.md`.
+- ✅ Local production build verified (`tsc -b && vite build` succeeds, ESLint clean).
+- ✅ Dependencies and build outputs (`node_modules/`, `dist/`, `*.tsbuildinfo`) excluded in `.gitignore`.
 
 ### Exit criteria
 

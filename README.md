@@ -414,12 +414,39 @@ MarketSim/
 │   ├── AppContext.*
 │   └── supporting UI helpers/themes
 │
+├── backend/
+│   ├── CMakeLists.txt
+│   ├── server_main.cpp
+│   ├── api/
+│   │   ├── health_handler.h
+│   │   ├── json_utils.h
+│   │   └── v1/ (auth, account, portfolio, orders, trades)
+│   ├── auth/ (crypto, auth_service, session_middleware)
+│   ├── db/ (database, transaction, db_config, schema)
+│   ├── services/ (app_state, account, ledger, order, portfolio, instrument)
+│   └── vendor/ (httplib, sqlite)
+│
+├── frontend/ (Standalone React + TypeScript + Vite web application)
+│   ├── package.json
+│   ├── vite.config.ts
+│   ├── tailwind.config.ts
+│   ├── src/
+│   │   ├── components/ (dashboard, layout, ui)
+│   │   ├── pages/ (LoginPage, DashboardPage, PlaceholderPage)
+│   │   ├── services/ (api.ts - typed mock data service)
+│   │   ├── types/ (shared TypeScript models)
+│   │   └── context/ (AuthContext)
+│   └── public/
+│
 └── TESTS/
     ├── Phase3tests.cpp
     ├── phase3integrationtests.cpp
     ├── phase3stoptests.cpp
     ├── phase4tests.cpp
-    └── phase5portfoliotests.cpp
+    ├── phase5portfoliotests.cpp
+    ├── db_smoke_tests.cpp
+    ├── phase2b_tests.cpp
+    └── http_api_tests.cpp
 ```
 
 > The repository may also contain local build output such as `build/` and compiled executables on development machines. These are build artifacts and should not be committed to GitHub.
@@ -655,6 +682,56 @@ The repository currently contains working implementations for:
 - Backtesting
 - Portfolio intelligence
 - Qt 6 GUI
+- **C++ HTTP Backend & SQLite Database** (`backend/`): cpp-httplib server, SQLite 3.54.1 persistence, PBKDF2-SHA256 authentication, integer paise cash ledger, full order lifecycle persistence, and restart recovery.
+- **Stage 1 React Web Frontend** (`frontend/`): Standalone Vite + React 18 + TypeScript + Tailwind CSS application shell, login page, responsive dashboard with NSE-inspired widgets (metric cards, indices strip, market breadth, top movers, sector allocation, portfolio chart, watchlist, recent transactions), typed models, and mock service layer.
+
+> **Frontend Integration Status:** The Stage 1 frontend currently runs with mock data (`frontend/src/services/api.ts`) and mock authentication for UI development. It is independent of CMake and not yet wired to the C++ HTTP backend. Frontend dependencies (`node_modules/`), build outputs (`dist/`), and TypeScript build cache are excluded from Git via `.gitignore`.
+
+---
+
+## Web Frontend (Stage 1)
+
+Located in `frontend/`, the modern paper-trading web interface is built with:
+- **Framework:** React 18, TypeScript, Vite
+- **Styling:** Tailwind CSS (premium light-theme palette `#F7F8FC` / `#373080`)
+- **Components:** Radix UI primitives, Lucide icons, Apache ECharts, TradingView Lightweight Charts
+- **Architecture:** Standalone application, independent of the CMake C++ build
+
+### Running the Frontend
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173`. Sign in with demo credentials (`demo` / `demo1234`).
+
+### Building the Frontend
+```powershell
+cd frontend
+npm run build     # runs tsc -b && vite build (outputs to frontend/dist/)
+```
+
+---
+
+## C++ HTTP Backend & Persistence
+
+Located in `backend/`, the backend application server provides:
+- **Server:** cpp-httplib (single-header C++17 HTTP/1.1 server)
+- **Database:** SQLite 3.54.1 (WAL mode, foreign keys enforced, PRAGMA user_version schema migrations)
+- **Security:** Windows BCrypt PBKDF2-SHA256 (100,000 iterations), 64-char hex session tokens
+- **Accounting:** Zero-float-drift integer paise currency representation (1 INR = 100 paise), append-only cash ledger
+- **REST API:**
+  - Health: `GET /api/v1/health`
+  - Authentication: `GET /api/v1/auth/setup-status`, `POST /api/v1/auth/setup`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
+  - Account: `GET /api/v1/account`
+  - Portfolio: `GET /api/v1/portfolio/summary`, `GET /api/v1/portfolio/holdings`, `GET /api/v1/portfolio/ledger`
+  - Orders & Trades: `GET /api/v1/orders`, `POST /api/v1/orders`, `DELETE /api/v1/orders/{id}`, `GET /api/v1/trades`
+
+### Running the Backend
+```powershell
+cd build\backend
+.\marketsim_backend.exe
+```
 
 Development is incremental, and the architecture is intentionally modular so additional order types, risk rules, analytics, strategies, and UI features can be added without replacing the core execution path.
 

@@ -31,6 +31,7 @@ Thumbs.db
 frontend/node_modules/
 frontend/dist/
 frontend/.env.local
+*.tsbuildinfo
 
 # SQLite database files and local secrets
 data/
@@ -43,3 +44,25 @@ data/
 .env
 .env.local
 secrets.json
+# Local backups and patch archives
+.stage5-backup-*/
+*.zip
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Generated TypeScript configuration output
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts

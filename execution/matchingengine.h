@@ -60,6 +60,11 @@ namespace execution
         // the book but must share the same id sequence).
         OrderId allocateOrderId() { return nextOrderId_++; }
 
+        void setNextOrderId(OrderId id) { if (id > nextOrderId_) nextOrderId_ = id; }
+        void setNextFillId(unsigned long long id) { if (id > nextFillId_) nextFillId_ = id; }
+        OrderId getNextOrderId() const { return nextOrderId_; }
+        unsigned long long getNextFillId() const { return nextFillId_; }
+
         // Matches an already-built, executable order (status New): e.g. a stop
         // order that has just been activated. fills are stamped with timestamp.
         // Throws ExecutionError if the order is not executable.

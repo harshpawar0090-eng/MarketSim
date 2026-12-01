@@ -1,21 +1,27 @@
-// MarketSim backend entry point.
+// backend/server_main.cpp
 //
-// Phase 1 proof-of-concept: a minimal HTTP server that links marketsim_core
-// and serves GET /api/health (and the versioned alias /api/v1/health).
+// MarketSim backend server entry point (Phase 1, Phase 2A, Phase 2B).
 //
-// Framework: cpp-httplib (vendor/httplib/httplib.h) — single-header,
-// MIT-licensed, Windows/MinGW compatible, zero external dependencies.
-//
-// Drogon upgrade path: once vcpkg is set up for the project's MinGW toolchain,
-// replace this file and the CMake target with the Drogon equivalent.  The rest
-// of the backend layer (ApiHandlers, the core library link) stays the same.
+// Features:
+// - Health check endpoints: GET /api/health, GET /api/v1/health
+// - Authentication: setup-status, setup, login, logout, me
+// - Account management: virtual capital, INR balances
+// - Cash ledger: append-only financial records
+// - Portfolio & positions: summary, holdings, ledger
+// - Order & execution lifecycle: market, limit, stop orders, cancellation
+// - Trades / fills: full audit history
 
 #include "api/health_handler.h"
-#include "db/database.h"
+#include "api/v1/auth_handler.h"
+#include "api/v1/account_handler.h"
+#include "api/v1/portfolio_handler.h"
+#include "api/v1/orders_handler.h"
+#include "api/v1/trades_handler.h"
+#include "api/v1/market_handler.h"
+#include "api/v1/analytics_handler.h"
+#include "services/app_state.h"
 
 // cpp-httplib — single-header HTTP library (vendor/httplib/httplib.h).
-// _WIN32_WINNT is set to 0x0A00 (Windows 10) via CMake compile definitions
-// so CreateFile2 and other Win10 APIs are available. No manual define needed.
 #define CPPHTTPLIB_NO_EXCEPTIONS
 #include "vendor/httplib/httplib.h"
 
@@ -26,8 +32,7 @@
 int main(int /*argc*/, char* /*argv*/[])
 {
     // -----------------------------------------------------------------------
-    // Configuration — override host/port via environment variables so the
-    // binary can be tested without recompiling.
+    // Configuration — override host/port via environment variables
     // -----------------------------------------------------------------------
     const char* env_host = std::getenv("MARKETSIM_HOST");
     const char* env_port = std::getenv("MARKETSIM_PORT");
@@ -36,32 +41,72 @@ int main(int /*argc*/, char* /*argv*/[])
     const int         port = env_port ? std::atoi(env_port) : 8080;
 
     // -----------------------------------------------------------------------
-    // Database initialization (Phase 2A)
+    // Application State initialization (SQLite DB, Schema, Trading Engine)
     // -----------------------------------------------------------------------
-    marketsim::db::Database db;
+    marketsim::AppState app;
     try {
-        db.open();
+        app.initialize();
         std::cout << "[MarketSim backend] Database connected: "
-                  << db.getResolvedPath().string() << "\n"
+                  << app.getDb().getResolvedPath().string() << "\n"
                   << "[MarketSim backend] SQLite version: "
-                  << db.getSQLiteVersion()
-                  << " (schema version " << db.getUserVersion() << ")\n";
+                  << app.getDb().getSQLiteVersion()
+                  << " (schema version " << app.getDb().getUserVersion() << ")\n"
+                  << "[MarketSim backend] Setup complete: "
+                  << (app.isSetupComplete() ? "yes" : "no (first-launch setup needed)") << "\n";
     } catch (const std::exception& e) {
-        std::cerr << "[MarketSim backend] Database initialization error: "
+        std::cerr << "[MarketSim backend] Initialization error: "
                   << e.what() << "\n";
         return 1;
     }
 
     // -----------------------------------------------------------------------
-    // HTTP server
+    // HTTP server configuration
     // -----------------------------------------------------------------------
     httplib::Server svr;
 
-    // Health endpoints — both the short and versioned forms are supported.
-    // The architecture document lists /api/v1/health as the canonical path;
-    // /api/health is kept for convenience during development.
+    // CORS preflight / headers support for browser clients
+    svr.set_pre_routing_handler([](const httplib::Request& req, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        res.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+        if (req.method == "OPTIONS") {
+            res.status = 204;
+            return httplib::Server::HandlerResponse::Handled;
+        }
+        return httplib::Server::HandlerResponse::Unhandled;
+    });
+
+    // Health endpoints
     svr.Get("/api/health",    marketsim::api::health_handler);
     svr.Get("/api/v1/health", marketsim::api::health_handler);
+
+    // Phase 2B REST API routes
+    marketsim::api::v1::registerAuthRoutes(svr, app);
+    marketsim::api::v1::registerAccountRoutes(svr, app);
+    marketsim::api::v1::registerPortfolioRoutes(svr, app);
+    marketsim::api::v1::registerOrderRoutes(svr, app);
+    marketsim::api::v1::registerTradesRoutes(svr, app);
+    marketsim::api::v1::registerMarketRoutes(svr, app);
+    marketsim::api::v1::registerAnalyticsRoutes(svr, app);
+
+    // WebSocket streaming for real-time market data ticks (/ws/quotes)
+    auto wsHandler = [&app](const httplib::Request& /*req*/, httplib::ws::WebSocket& ws) {
+        uint64_t clientId = app.getWebSocketBroadcaster().registerClient(&ws);
+        std::string msg;
+        while (ws.is_open()) {
+            auto res = ws.read(msg);
+            if (res == httplib::ws::ReadResult::Fail) {
+                break;
+            }
+            if (res == httplib::ws::ReadResult::Text && !msg.empty()) {
+                app.getWebSocketBroadcaster().handleClientMessage(clientId, msg);
+            }
+        }
+        app.getWebSocketBroadcaster().unregisterClient(clientId);
+    };
+
+    svr.WebSocket("/ws/quotes", wsHandler);
+    svr.WebSocket("/api/v1/ws/quotes", wsHandler);
 
     // -----------------------------------------------------------------------
     // 404 fallback for unimplemented routes
@@ -74,7 +119,7 @@ int main(int /*argc*/, char* /*argv*/[])
     });
 
     // -----------------------------------------------------------------------
-    // Start
+    // Start listening
     // -----------------------------------------------------------------------
     std::cout << "[MarketSim backend] listening on http://"
               << host << ":" << port << "\n"

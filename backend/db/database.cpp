@@ -89,7 +89,7 @@ void Database::applyPragmas() {
     // Write-Ahead Logging (WAL) for disk databases
     if (config_.enable_wal && resolved_path_.string() != ":memory:") {
         execute("PRAGMA journal_mode = WAL;");
-        execute("PRAGMA synchronous = NORMAL;");
+        execute("PRAGMA synchronous = FULL;"); // Financial durability: FULL fsync on every commit
     }
 }
 

@@ -13,9 +13,12 @@ namespace execution
     }
 
     ExecutionService::ExecutionService(market::Market &mkt, portfolio::Portfolio &portfolioRef,
-                                       LiquidityConfig config, risk::RiskConfig riskConfig)
+                                       LiquidityConfig config, risk::RiskConfig riskConfig,
+                                       OrderId startOrderId, unsigned long long startFillId)
         : market_(mkt), portfolio_(portfolioRef), config_(config), risk_(mkt, portfolioRef, riskConfig)
     {
+        if (startOrderId > 1) engine_.setNextOrderId(startOrderId);
+        if (startFillId > 1) engine_.setNextFillId(startFillId);
         refreshAllLiquidity();
     }
 
@@ -135,6 +138,33 @@ namespace execution
                     market_.clock().now(), stop);
         stops_.emplace(order.id(), order);
         return OrderReceipt{order, {}};
+    }
+
+    OrderReceipt ExecutionService::restoreLimitOrder(OrderId id, OrderSide side, const std::string &symbol,
+                                                    int remainingQuantity, double limitPrice)
+    {
+        if (remainingQuantity <= 0) throw OrderRejectedError("Quantity must be positive");
+        if (!market_.exists(symbol)) throw OrderRejectedError("Symbol not found: " + symbol);
+        ensureLiquidity(symbol);
+        Order order(id, kUserId, symbol, side, OrderType::Limit, remainingQuantity, limitPrice, market_.clock().now());
+        if (id >= engine_.getNextOrderId()) {
+            engine_.setNextOrderId(id + 1);
+        }
+        SubmitResult result = engine_.submitOrder(std::move(order), market_.clock().now());
+        settle(result.fills);
+        syncTopOfBook(symbol);
+        return OrderReceipt{result.order, result.fills};
+    }
+
+    void ExecutionService::restoreStopOrder(OrderId id, OrderType type, OrderSide side, const std::string &symbol,
+                                           int quantity, double stopPrice, double limitPrice)
+    {
+        if (quantity <= 0 || !market_.exists(symbol) || !Order::isStopType(type)) return;
+        Order order(id, kUserId, symbol, side, type, quantity, limitPrice, market_.clock().now(), stopPrice);
+        if (id >= engine_.getNextOrderId()) {
+            engine_.setNextOrderId(id + 1);
+        }
+        stops_.emplace(id, std::move(order));
     }
 
     double ExecutionService::referencePrice(const Order &order) const

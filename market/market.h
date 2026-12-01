@@ -139,6 +139,7 @@ namespace market
     {
     public:
         void recordBar(const OhlcBar &bar);
+        void replaceBackBar(const OhlcBar &bar);
 
         const std::deque<OhlcBar> &bars() const { return bars_; }
         double highestPrice() const;
@@ -263,8 +264,23 @@ namespace market
         void applyHistoricalBar(const std::string &symbol, double open, double high, double low,
                                 double close, long long volume, std::time_t timestamp);
 
+        // ---- Real-time normalized quote updates ----
+        // Updates the quote directly from an external live market data provider (e.g. Angel One).
+        // Updates price, bid/ask, cumulative volume, and appends an OHLC bar.
+        // Does not invoke synthetic PriceEngine. Throws std::out_of_range if symbol not found.
+        void applyLiveQuote(const std::string &symbol, double ltp, double prevClose,
+                            double open, double high, double low, double bid, double ask,
+                            long long volume, double turnover, std::time_t timestamp);
+
+        // Returns the currently active 60-second live candle for a symbol (if any).
+        bool getActiveLiveCandle(const std::string &symbol, OhlcBar &outBar) const;
+        // Pops the most recently completed 60-second live candle on rollover (if any).
+        bool popCompletedLiveCandle(const std::string &symbol, OhlcBar &outBar);
+
     private:
         void recordInitialBar(const std::string &symbol, double price, std::time_t timestamp);
+
+        static constexpr std::time_t kLiveCandleIntervalSec = 60;
 
         MarketClock clock_;
         PriceEngine priceEngine_;
@@ -273,6 +289,15 @@ namespace market
         std::map<std::string, PriceHistory> history_;
         std::map<std::string, long long> executedVolume_;
         std::map<std::string, double> executedTurnover_;
+
+        // Live candle aggregation state
+        std::map<std::string, OhlcBar> activeLiveCandle_;
+        std::map<std::string, OhlcBar> completedLiveCandle_;
+        std::map<std::string, long long> lastLiveCumVolume_;
+        std::map<std::string, std::time_t> lastLiveTimestamp_;
+        std::map<std::string, double> lastLiveLtp_;
+        std::map<std::string, double> liveDayHigh_;
+        std::map<std::string, double> liveDayLow_;
     };
 
 } // namespace market
